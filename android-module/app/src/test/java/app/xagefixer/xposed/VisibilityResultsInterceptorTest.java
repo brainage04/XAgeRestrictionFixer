@@ -2,14 +2,20 @@ package app.xagefixer.xposed;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPOutputStream;
 
+import okhttp3.Call;
+import okhttp3.Connection;
+import okhttp3.EventListener;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -231,6 +237,48 @@ public final class VisibilityResultsInterceptorTest {
             assertEquals(oversized.length(), body.length());
             assertEquals(oversized, body);
         }
+    }
+
+    @Test
+    public void closesOriginalBodyWhenMalformedGzipPeekFails() throws IOException {
+        byte[] malformed = new byte[128 * 1024];
+        malformed[0] = 0x00;
+        malformed[1] = 0x00;
+        server.enqueue(json("")
+                .setBody(new Buffer().write(malformed))
+                .setHeader("Content-Encoding", "gzip"));
+
+        AtomicBoolean connectionReleased = new AtomicBoolean(false);
+        AtomicBoolean callFailed = new AtomicBoolean(false);
+        OkHttpClient.Builder builder = new OkHttpClient.Builder()
+                .dns(hostname -> Collections.singletonList(InetAddress.getLoopbackAddress()))
+                .eventListener(new EventListener() {
+                    @Override
+                    public void connectionReleased(Call call, Connection connection) {
+                        connectionReleased.set(true);
+                    }
+
+                    @Override
+                    public void callFailed(Call call, IOException ioe) {
+                        callFailed.set(true);
+                    }
+                });
+        AgeRestrictionFix.install(builder);
+        OkHttpClient observedClient = builder.build();
+
+        Request request = new Request.Builder()
+                .url("http://api.x.com:" + server.getPort() + "/graphql/abc/UserMedia")
+                .build();
+        try {
+            observedClient.newCall(request).execute().close();
+            fail("Expected IOException for malformed gzip response");
+        } catch (IOException expected) {
+            // Malformed gzip header should fail during bounded peek.
+        }
+        assertTrue("Original response body should release its connection on peek failure",
+                connectionReleased.get());
+        assertTrue("Call should complete as failed rather than leaking open",
+                callFailed.get());
     }
 
     private static String oversizedWrappedJson() {

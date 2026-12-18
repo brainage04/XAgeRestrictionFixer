@@ -73,8 +73,21 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
 
         // Peek at most MAX_BODY_BYTES + 1 bytes so unknown-length chunked or transparently
         // decompressed gzip bodies stay bounded and remain intact when they exceed the limit.
-        Object peeked = ok.responsePeekBody.invoke(response, MAX_BODY_BYTES + 1L);
-        byte[] raw = (byte[]) ok.bodyBytes.invoke(peeked);
+        // Close the original body if peeking throws so failed decodes do not leak the connection.
+        Object body = ok.responseBody.invoke(response);
+        byte[] raw;
+        try {
+            Object peeked = ok.responsePeekBody.invoke(response, MAX_BODY_BYTES + 1L);
+            raw = (byte[]) ok.bodyBytes.invoke(peeked);
+        } catch (Throwable throwable) {
+            Throwable primary = unwrap(throwable);
+            try {
+                ok.bodyClose.invoke(body);
+            } catch (Throwable closeError) {
+                primary.addSuppressed(unwrap(closeError));
+            }
+            throw primary;
+        }
         if (raw.length > MAX_BODY_BYTES) {
             return response;
         }
@@ -84,7 +97,6 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
             return response;
         }
 
-        Object body = ok.responseBody.invoke(response);
         Object contentType = ok.bodyContentType.invoke(body);
         ok.bodyClose.invoke(body);
 
@@ -157,6 +169,13 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
             Log.w(TAG, "Could not rewrite a response", throwable);
             return raw;
         }
+    }
+
+    private static Throwable unwrap(Throwable throwable) {
+        if (throwable instanceof InvocationTargetException && throwable.getCause() != null) {
+            return throwable.getCause();
+        }
+        return throwable;
     }
 
     private static int indexOf(byte[] haystack, byte[] needle) {
