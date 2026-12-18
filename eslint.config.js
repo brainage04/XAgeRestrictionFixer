@@ -3,7 +3,7 @@ const globals = require("globals");
 
 module.exports = [
   {
-    ignores: ["dist/**", "node_modules/**", "android-patch/**/build/**"]
+    ignores: ["dist/**", "node_modules/**", "android-module/**/build/**"]
   },
   js.configs.recommended,
   {

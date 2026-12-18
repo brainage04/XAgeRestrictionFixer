@@ -31,10 +31,12 @@ To remove it later, click **Remove** on the same page.
 
 ## Install in the Android app
 
-There is no Play Store install for the Android app. X's own app is patched on the phone with
-[Morphe Manager](https://morphe.software) and this repository's patch bundle, then installed
-over the X you already have. The full instructions, including how to keep your login, are in
-[android-patch/README.md](android-patch/README.md).
+There is no Play Store install for the Android module. On a rooted Android device running
+[Vector](https://github.com/JingMatrix/LSPosed) or LSPosed (libxposed API 101), install the
+module APK from this repository (`android-module/`), enable it, and scope it to the official
+Play Store X app (`com.twitter.android`). Official Play Store updates and Google sign-in keep
+working because X itself is never modified or re-signed. Full instructions are in
+[android-module/README.md](android-module/README.md).
 
 If that is more than you want to do, use X in a browser with the extension above instead; it
 fixes the same thing.
@@ -85,32 +87,28 @@ npm run render:store-assets
 That command uses local headless Chrome to render the sanitized listing pages in
 `store-assets/`.
 
-### Android patch
+### Android module
 
-`android-patch/` is a [Morphe](https://morphe.software) patch bundle ("X Age Restriction Fixer
-patches", GPLv3) for the official Android X app. Its one patch hooks
-`OkHttpClient.Builder.build()` and adds an interceptor that applies the same
+`android-module/` is a libxposed API 101 module (`app.xagefixer.xposed`) for Vector and LSPosed
+that hooks `okhttp3.OkHttpClient.Builder.build()` inside the official Play Store X app
+(`com.twitter.android`). It attaches a reflective OkHttp interceptor that applies the same
 `TweetWithVisibilityResults` normalization to X's API responses before the app parses them,
-leaving X's native media renderers in control. No root is needed: the patched X is built on the
-phone by Morphe Manager (or on a PC with the Morphe CLI) and installed over the existing X.
+leaving X's native media renderers in control and keeping Play Store updates intact.
 
 ```sh
-npm run build:android   # unit-test the extension code and build the .mpp bundle
+npm run build:android   # unit-test the interceptor and build the release APK
 ```
 
-The build first needs the Morphe Gradle plugin and patcher in Maven local
-(`android-patch/scripts/install-morphe-tooling.sh`). The patched app is re-signed with your
-own key, so it must be signed with the same key as the X it replaces and installed as an
-update; keep Play auto-updates off for X. See [android-patch/README.md](android-patch/README.md)
-for installing with Morphe Manager, the signing key, patching on a PC, publishing, and what
-the patched app logs.
+The release APK is written to `android-module/app/build/outputs/apk/release/app-release.apk`.
+See [android-module/README.md](android-module/README.md) for installing, enabling via Vector
+CLI or manager UI, and checking `adb logcat -s XAgeFix`.
 
 ### How it works
 
 - Runs only on `x.com` and `twitter.com` in the browser extension.
 - Runs at `document_start` in the browser extension.
 - Runs only on responses from `x.com` and `twitter.com` hosts inside the official
-  `com.twitter.android` app in the Android patch.
+  `com.twitter.android` app in the Android module.
 - Converts `TweetWithVisibilityResults` wrappers into the wrapped `Tweet` objects before X
   consumes API JSON.
 - Lets X render media with its own native components.
@@ -130,9 +128,9 @@ the patched app logs.
   extension.
 - `store-assets/`: Sanitized listing captures, editable listing pages, and generated Chrome
   Web Store images.
-- `android-patch/patches/`: the Morphe patch (Kotlin) that hooks
-  `OkHttpClient.Builder.build()`.
-- `android-patch/extensions/extension/src/main/java/app/xagefixer/extension/`: the code added
-  to X: the OkHttp interceptor and the Android JSON normalization.
-- `android-patch/patches-bundle.json`: the patch source Morphe Manager reads.
-- `android-patch/`: the Morphe patch bundle Gradle project.
+- `android-module/app/src/main/java/app/xagefixer/xposed/`: the Vector/LSPosed module
+  (`XAgeFixModule`, `AgeRestrictionFix`, reflective `VisibilityResultsInterceptor`, and
+  `JsonNormalizer`).
+- `android-module/app/src/test/java/app/xagefixer/xposed/`: JUnit tests running against a real
+  OkHttp client and local `MockWebServer`.
+- `android-module/`: Gradle project for the libxposed API 101 Android module APK.

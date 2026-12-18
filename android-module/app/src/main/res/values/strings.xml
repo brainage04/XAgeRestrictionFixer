@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">X Age Restriction Fixer</string>
+    <string name="xposed_description">Unwraps TweetWithVisibilityResults wrappers in X API JSON responses so already age-verified accounts can view media in the official X app.</string>
+</resources>
