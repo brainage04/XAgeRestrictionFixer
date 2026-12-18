@@ -33,7 +33,7 @@ To remove it later, click **Remove** on the same page.
 
 There is no Play Store install for the Android module. On a rooted Android device running
 [Vector](https://github.com/JingMatrix/LSPosed) or LSPosed (libxposed API 101), install the
-module APK from this repository (`android-module/`), enable it, and scope it to the official
+module APK from this repo (`android-module/`), enable it, and scope it to the official
 Play Store X app (`com.twitter.android`). Official Play Store updates and Google sign-in keep
 working because X itself is never modified or re-signed. Full instructions are in
 [android-module/README.md](android-module/README.md).

@@ -30,7 +30,7 @@ public final class AgeRestrictionFix {
         return created;
     }
 
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings("unchecked") // OkHttpClient.Builder.interceptors() returns List<Interceptor> reflectively
     public static void install(Object builder) {
         if (builder == null) {
             return;
