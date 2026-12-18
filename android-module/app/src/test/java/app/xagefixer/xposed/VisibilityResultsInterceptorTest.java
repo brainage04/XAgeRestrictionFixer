@@ -193,6 +193,59 @@ public final class VisibilityResultsInterceptorTest {
         }
     }
 
+    @Test
+    public void leavesOversizedKnownLengthBodiesUntouched() throws IOException {
+        String oversized = oversizedWrappedJson();
+        server.enqueue(json(oversized));
+
+        try (Response response = get("api.x.com", "/graphql/abc/HomeTimeline")) {
+            String body = response.body().string();
+            assertEquals(oversized.length(), body.length());
+            assertEquals(oversized, body);
+        }
+    }
+
+    @Test
+    public void leavesOversizedChunkedBodiesUntouched() throws IOException {
+        String oversized = oversizedWrappedJson();
+        server.enqueue(new MockResponse()
+                .setHeader("Content-Type", "application/json; charset=utf-8")
+                .setChunkedBody(oversized, 64 * 1024));
+
+        try (Response response = get("api.x.com", "/graphql/abc/HomeTimeline")) {
+            String body = response.body().string();
+            assertEquals(oversized.length(), body.length());
+            assertEquals(oversized, body);
+        }
+    }
+
+    @Test
+    public void leavesOversizedGzippedBodiesUntouched() throws IOException {
+        String oversized = oversizedWrappedJson();
+        server.enqueue(json("")
+                .setBody(gzip(oversized))
+                .setHeader("Content-Encoding", "gzip"));
+
+        try (Response response = get("api.x.com", "/graphql/abc/UserMedia")) {
+            String body = response.body().string();
+            assertEquals(oversized.length(), body.length());
+            assertEquals(oversized, body);
+        }
+    }
+
+    private static String oversizedWrappedJson() {
+        String prefix = "{\"padding\":\"";
+        String suffix = "\",\"wrapped\":" + WRAPPED + "}";
+        int paddingLength = (int) VisibilityResultsInterceptor.MAX_BODY_BYTES + 64;
+        StringBuilder builder = new StringBuilder(prefix.length() + paddingLength + suffix.length());
+        builder.append(prefix);
+        for (int i = 0; i < paddingLength; i += 1) {
+            builder.append('a');
+        }
+        builder.append(suffix);
+        return builder.toString();
+    }
+
     private Response get(String host, String path) throws IOException {
         Request request = new Request.Builder()
                 .url("http://" + host + ":" + server.getPort() + path)

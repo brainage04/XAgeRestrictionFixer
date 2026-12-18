@@ -3,43 +3,62 @@ plugins {
 }
 
 android {
-    namespace 'app.xagefixer.xposed'
-    compileSdk 36
-    buildToolsVersion "36.0.0"
+    namespace = 'app.xagefixer.xposed'
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId "app.xagefixer.xposed"
-        minSdk 26
-        targetSdk 36
-        versionCode 1
-        versionName "1.0.1"
+        applicationId = "app.xagefixer.xposed"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0.1"
+    }
+
+    Properties signingProps = new Properties()
+    File localPropsFile = rootProject.file('local.properties')
+    if (localPropsFile.exists()) {
+        localPropsFile.withInputStream { signingProps.load(it) }
+    }
+    String releaseStore = System.getenv("XAGEFIX_STORE_FILE") ?: signingProps.getProperty("storeFile")
+    String releaseStorePass = System.getenv("XAGEFIX_STORE_PASSWORD") ?: signingProps.getProperty("storePassword")
+    String releaseKeyAlias = System.getenv("XAGEFIX_KEY_ALIAS") ?: signingProps.getProperty("keyAlias")
+    String releaseKeyPass = System.getenv("XAGEFIX_KEY_PASSWORD") ?: signingProps.getProperty("keyPassword")
+
+    signingConfigs {
+        if (releaseStore) {
+            release {
+                storeFile = rootProject.file(releaseStore)
+                storePassword = releaseStorePass
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPass
+            }
+        }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
-            minifyEnabled false
-            vcsInfo.include false
+            if (releaseStore) {
+                signingConfig = signingConfigs.release
+            }
+            minifyEnabled = false
+            vcsInfo.include = false
         }
         debug {
-            vcsInfo.include false
+            vcsInfo.include = false
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_21
-        targetCompatibility JavaVersion.VERSION_21
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     testOptions {
         unitTests.returnDefaultValues = true
     }
 
-    lint {
-        checkReleaseBuilds false
-    }
-
-    dependenciesInfo.includeInApk false
+    dependenciesInfo.includeInApk = false
     enableKotlin = false
 }
 

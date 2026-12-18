@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Dynamic OkHttp Interceptor bound reflectively to the target app's OkHttp classes so the module
- * never depends on OkHttp at runtime and works across Play Store updates of X.
+ * carries no OkHttp runtime dependency and runs inside the official X app process.
  */
 final class VisibilityResultsInterceptor implements InvocationHandler {
     static final long MAX_BODY_BYTES = 16L * 1024 * 1024;
@@ -71,24 +71,34 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
             return response;
         }
 
+        // Peek at most MAX_BODY_BYTES + 1 bytes so unknown-length chunked or transparently
+        // decompressed gzip bodies stay bounded and remain intact when they exceed the limit.
+        Object peeked = ok.responsePeekBody.invoke(response, MAX_BODY_BYTES + 1L);
+        byte[] raw = (byte[]) ok.bodyBytes.invoke(peeked);
+        if (raw.length > MAX_BODY_BYTES) {
+            return response;
+        }
+
+        byte[] rewritten = rewrite(raw);
+        if (rewritten == raw) {
+            return response;
+        }
+
         Object body = ok.responseBody.invoke(response);
         Object contentType = ok.bodyContentType.invoke(body);
-        byte[] raw = (byte[]) ok.bodyBytes.invoke(body);
-        byte[] rewritten = rewrite(raw);
+        ok.bodyClose.invoke(body);
 
         Object newBody = ok.bodyCreate.invoke(null, contentType, rewritten);
         Object builder = ok.responseNewBuilder.invoke(response);
         ok.responseBuilderBody.invoke(builder, newBody);
-        if (rewritten != raw) {
-            ok.responseBuilderHeader.invoke(
-                    builder, "Content-Length", Integer.toString(rewritten.length));
-            Object req = ok.responseRequest.invoke(response);
-            Object url = ok.requestUrl.invoke(req);
-            String host = (String) ok.urlHost.invoke(url);
-            String path = (String) ok.urlEncodedPath.invoke(url);
-            Log.i(TAG, "Unwrapped age-restricted posts in " + host + path
-                    + " (" + raw.length + " -> " + rewritten.length + " bytes)");
-        }
+        ok.responseBuilderHeader.invoke(
+                builder, "Content-Length", Integer.toString(rewritten.length));
+        Object req = ok.responseRequest.invoke(response);
+        Object url = ok.requestUrl.invoke(req);
+        String host = (String) ok.urlHost.invoke(url);
+        String path = (String) ok.urlEncodedPath.invoke(url);
+        Log.i(TAG, "Unwrapped age-restricted posts in " + host + path
+                + " (" + raw.length + " -> " + rewritten.length + " bytes)");
         return ok.responseBuilderBuild.invoke(builder);
     }
 
@@ -116,6 +126,10 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
             return false;
         }
         long length = (Long) ok.bodyContentLength.invoke(body);
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            String path = (String) ok.urlEncodedPath.invoke(url);
+            Log.d(TAG, "Candidate " + host + path + " type=" + contentType + " length=" + length);
+        }
         return length <= MAX_BODY_BYTES;
     }
 
@@ -165,6 +179,7 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
         final Method responseRequest;
         final Method responseCode;
         final Method responseBody;
+        final Method responsePeekBody;
         final Method responseHeader;
         final Method responseNewBuilder;
         final Method requestUrl;
@@ -174,6 +189,7 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
         final Method bodyContentType;
         final Method bodyContentLength;
         final Method bodyBytes;
+        final Method bodyClose;
         final Method bodyCreate;
         final Method mediaTypeSubtype;
         final Method responseBuilderBody;
@@ -195,6 +211,7 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
             responseRequest = responseClass.getMethod("request");
             responseCode = responseClass.getMethod("code");
             responseBody = responseClass.getMethod("body");
+            responsePeekBody = responseClass.getMethod("peekBody", long.class);
             responseHeader = responseClass.getMethod("header", String.class);
             responseNewBuilder = responseClass.getMethod("newBuilder");
             requestUrl = requestClass.getMethod("url");
@@ -204,6 +221,7 @@ final class VisibilityResultsInterceptor implements InvocationHandler {
             bodyContentType = responseBodyClass.getMethod("contentType");
             bodyContentLength = responseBodyClass.getMethod("contentLength");
             bodyBytes = responseBodyClass.getMethod("bytes");
+            bodyClose = responseBodyClass.getMethod("close");
             bodyCreate = responseBodyClass.getMethod("create", mediaTypeClass, byte[].class);
             mediaTypeSubtype = mediaTypeClass.getMethod("subtype");
             responseBuilderBody = responseBuilderClass.getMethod("body", responseBodyClass);

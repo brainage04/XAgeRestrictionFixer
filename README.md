@@ -96,11 +96,13 @@ that hooks `okhttp3.OkHttpClient.Builder.build()` inside the official Play Store
 leaving X's native media renderers in control and keeping Play Store updates intact.
 
 ```sh
-npm run build:android   # unit-test the interceptor and build the release APK
+npm run build:android   # unit-test, lint, and build the Android module
 ```
 
-The release APK is written to `android-module/app/build/outputs/apk/release/app-release.apk`.
-See [android-module/README.md](android-module/README.md) for installing, enabling via Vector
+Without release signing properties, `:app:assembleRelease` writes an unsigned APK to
+`android-module/app/build/outputs/apk/release/app-release-unsigned.apk` (use `:app:assembleDebug`
+for local testing, or configure a release keystore for signed `app-release.apk` builds). See
+[android-module/README.md](android-module/README.md) for signing, installing, enabling via Vector
 CLI or manager UI, and checking `adb logcat -s XAgeFix`.
 
 ### How it works
