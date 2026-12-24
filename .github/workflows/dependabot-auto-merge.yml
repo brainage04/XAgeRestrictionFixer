@@ -39,4 +39,4 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
-          GH_TOKEN:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
