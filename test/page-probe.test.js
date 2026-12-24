@@ -30,7 +30,6 @@ const timeline = (...results) => ({
   data: { entries: results.map((result) => ({ tweet_results: { result } })) }
 });
 
-// X's page with the extension's script in it. `respond` is X's server.
 function openX(respond) {
   const page = { fetch: async () => respond(), Headers, Response, URL };
   page.window = page;
@@ -87,6 +86,9 @@ test("every other response reaches X untouched", async () => {
     "a video": [TIMELINE_URL, new Response(wrapped, { headers: { "content-type": "video/mp4" } })]
   };
   for (const [name, [url, response]] of Object.entries(cases)) {
-    assert.equal(await openX(() => response).fetch(url), response, name);
+    const sent = await response.clone().text();
+    const received = await openX(() => response).fetch(url);
+    assert.equal(received, response, name);
+    assert.equal(await received.text(), sent, name);
   }
 });
