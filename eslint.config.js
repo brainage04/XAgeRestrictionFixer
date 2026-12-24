@@ -19,7 +19,7 @@ module.exports = [
     }
   },
   {
-    files: ["eslint.config.js", "scripts/**/*.js"],
+    files: ["eslint.config.js", "scripts/**/*.js", "test/**/*.js"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "commonjs",
