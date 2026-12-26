@@ -47,14 +47,14 @@ fixes the same thing.
 
 The development tooling requires Node.js `^20.19.0`, `^22.13.0`, or `>=24`.
 
-Install the development dependencies and run the lint and formatting checks with:
+Install the development dependencies and run the lint, formatting and test checks with:
 
 ```sh
 npm install
 npm run check
 ```
 
-Use `npm run lint` or `npm run format:check` to run one check independently. Run
+Use `npm run lint`, `npm run format:check` or `npm test` to run one check independently. Run
 `npm run format` to apply Prettier formatting.
 
 The extension itself has no build step. After editing files, reload the unpacked extension
