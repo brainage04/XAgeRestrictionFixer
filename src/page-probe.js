@@ -5,7 +5,7 @@
 
   window.__fixupXAgeProbeInstalled = true;
 
-  const API_URL_RE = /\/i\/api\/|\/graphql\//;
+  const API_PATH_RE = /^\/(?:i\/api|graphql)\//;
   const originalFetch = window.fetch;
   const originalJsonParse = JSON.parse;
 
@@ -29,8 +29,11 @@
     return headers;
   }
 
-  function shouldNormalizeResponse(url, contentType) {
-    return API_URL_RE.test(url) && /json|text|javascript|graphql/i.test(contentType || "");
+  function shouldNormalizeResponse(response, input) {
+    if (!response.ok || response.redirected) return false;
+    const url = new URL(response.url || requestUrl(input), location.href);
+    if (url.origin !== location.origin || !API_PATH_RE.test(url.pathname)) return false;
+    return /json|text|javascript|graphql/i.test(response.headers.get("content-type") || "");
   }
 
   function normalizeVisibilityResults(value) {
@@ -125,6 +128,8 @@
 
   JSON.parse = function patchedJsonParse(...args) {
     const parsed = originalJsonParse.apply(this, args);
+    // A reviver can return application-owned objects, not just parsed JSON.
+    if (typeof args[1] === "function") return parsed;
     const body = args[0];
 
     if (typeof body !== "string" || !body.includes("TweetWithVisibilityResults")) {
@@ -140,14 +145,8 @@
 
   window.fetch = async function patchedFetch(...args) {
     const response = await originalFetch.apply(this, args);
-    const url = requestUrl(args[0]) || response.url || "";
-    const contentType = response.headers?.get("content-type") || "";
-
-    if (!shouldNormalizeResponse(url, contentType)) {
-      return response;
-    }
-
     try {
+      if (!shouldNormalizeResponse(response, args[0])) return response;
       const normalized = normalizeApiBody(await response.clone().text());
 
       if (!normalized.changed) {

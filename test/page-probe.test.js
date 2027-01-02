@@ -31,7 +31,13 @@ const timeline = (...results) => ({
 });
 
 function openX(respond) {
-  const page = { fetch: async () => respond(), Headers, Response, URL };
+  const page = {
+    fetch: async () => respond(),
+    Headers,
+    Response,
+    URL,
+    location: new URL(TIMELINE_URL)
+  };
   page.window = page;
   vm.createContext(page);
   page.JSON = vm.runInContext("JSON", page);
@@ -73,6 +79,15 @@ test("a restricted timeline that X parses itself is repaired too", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(parsed)), READABLE_TIMELINE);
 });
 
+test("JSON revivers retain ownership of their returned objects", () => {
+  const page = openX();
+  const value = { record: restricted("7") };
+  const snapshot = structuredClone(value);
+  const parsed = page.JSON.parse('"TweetWithVisibilityResults"', () => value);
+  assert.equal(parsed, value);
+  assert.deepEqual(value, snapshot);
+});
+
 test("every other response reaches X untouched", async () => {
   const wrapped = JSON.stringify(RESTRICTED_TIMELINE);
   const cases = {
@@ -83,6 +98,13 @@ test("every other response reaches X untouched", async () => {
     ],
     "a cut-off answer": [TIMELINE_URL, json(wrapped.slice(0, -5))],
     "a file outside the API": ["https://x.com/manifest.json", json(wrapped)],
+    "a foreign graph endpoint": ["https://other.example/graphql/data", json(wrapped)],
+    "an API path in a query": ["https://x.com/?return=/i/api/status", json(wrapped)],
+    "a failed API request": [TIMELINE_URL, json(wrapped, { status: 403 })],
+    "a redirected API request": [
+      TIMELINE_URL,
+      Object.defineProperty(json(wrapped), "redirected", { value: true })
+    ],
     "a video": [TIMELINE_URL, new Response(wrapped, { headers: { "content-type": "video/mp4" } })]
   };
   for (const [name, [url, response]] of Object.entries(cases)) {
